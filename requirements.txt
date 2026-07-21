@@ -1,0 +1,15 @@
+# Pinned to versions known to work with this codebase (mid-2026).
+# Adjust if your CUDA / Python differs.
+torch>=2.1,<2.4
+torchvision>=0.16,<0.19
+ultralytics>=8.2,<8.4
+opencv-python>=4.8,<5.0
+numpy>=1.26,<2.1
+pandas>=2.1,<2.3
+matplotlib>=3.8,<3.10
+PyYAML>=6.0,<7.0
+tqdm>=4.66,<5.0
+
+# Optional: used only by some configs
+# seaborn>=0.13
+# tensorboard>=2.15

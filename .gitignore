@@ -1,0 +1,86 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Jupyter notebook checkpoints
+.ipynb_checkpoints/
+
+# pytest / test caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Logs
+*.log
+
+# =============================================================================
+# Data — never in git.  Datasets live on Roboflow / Zenodo / HuggingFace.
+# =============================================================================
+Anti-UAV-RGBT/
+datasets/
+**/images/
+**/labels/
+**/*.mp4
+**/*.avi
+**/*.mov
+
+# =============================================================================
+# Trained weights — never in git.  Released via HuggingFace Hub instead.
+# =============================================================================
+runs/
+**/weights/
+*.pt
+*.pth
+*.onnx
+*.tflite
+*.engine
+
+# Pretrained checkpoints (downloaded in setup script)
+yolo11n.pt
+
+# =============================================================================
+# Conference / paper artifacts not for redistribution
+# =============================================================================
+IAAA2026_Program_v1.0.1.pdf
+IAAA2026_Small_UAV_CameraReady_version.pdf
+
+# Conference talk deck (kept local; not part of code release)
+IAAA2026_YOLO3MC_talk.pptx
+
+# Session scratch (Gemini prompt outputs, one-off reordering scripts)
+presentation_deck_canvas.html
+reorder_slides.py
+check_footers.py
+build_iaaa_deck.py
+verify_deck.py
+
+# Top-level markdown — project history / handover / reports
+# (Not part of the public-facing repo. README.md is the only doc shipped.)
+HANDOVER.md
+REPORT.md
+plan.md
+RELATED_WORK_AND_NOVELTY.md
+docs/

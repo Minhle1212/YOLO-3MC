@@ -1,0 +1,83 @@
+# UIB backbone variant of YOLO-3MC — MobileNetV4 Universal Inverted Bottleneck
+#
+# Hypothesis: replacing the GhostConv / PCGhostConv backbone with a MobileNetV4-style
+# UIB stack cuts GFLOPs substantially (depthwise separable convs are 6-8x cheaper
+# than standard Conv at 3x3) while preserving the P2 tiny-object detection head and
+# NWD loss from the IAAA2026 paper.
+#
+# Novelty (vs stock MobileNetV4):
+#   - UIB at the P2 stage uses start_dw_ks=3 (ExtraDW variant) to preserve edge
+#     information at the highest-resolution spatial grid (160x160 at 640 input).
+#     Stock MobileNetV4 does not enable start_dw at shallow stages because
+#     ImageNet classification has no tiny-object constraint.
+#   - Channel widths (32 -> 32 -> 64 -> 128 -> 256) are roughly halved from stock
+#     MBV4 (32 -> 96 -> 192 -> 512) because UAV detection at 640x640 does not
+#     require the same deep-stage capacity as ImageNet classification. Narrowing
+#     deep stages saves parameters and FLOPs without hurting tiny-object detection
+#     (large receptive fields are not needed when targets are sub-32 pixels).
+#   - Depth is reduced to ~7 blocks total (vs ~20 in stock MBV4 Conv-Small).
+#     Repeated downsampling is less valuable for tiny targets because they are
+#     lost when their feature map shrinks below 4x4.
+#
+# Neck and head are kept EXACTLY the same as configs/yolo11n_pcghost_head.yaml:
+#   - P2/P3/P4 detection (no P5)
+#   - C3Ghost fusion
+#   - NWD loss (registered via core.trainer_ahl.AdaptiveHybridDetectionTrainer)
+
+# Parameters
+nc: 1 # number of classes (UAV detection)
+scales:
+  n: [0.50, 0.25, 1024]
+
+# Backbone — UIB (MobileNetV4-inspired), hand-tuned for tiny-UAV detection
+backbone:
+  # [from, repeats, module, args]
+  - [-1, 1, Conv, [32, 3, 2]]                                                # 0-P1/2 (stem)
+
+  # Stage 1 -> P2/4 (stride 4) — ExtraDW variant preserves edges for tiny UAVs
+  - [-1, 1, UIB, [32, 4, 3, 3, 1]]                                           # 1-P2/4 (ExtraDW)
+
+  # Stage 2 -> P3/8 (stride 8) — standard IB
+  - [-1, 1, UIB, [64, 4, 0, 3, 2]]                                           # 2-P3/8 (downsample)
+  - [-1, 1, UIB, [64, 4, 0, 3, 1]]                                           # 3 (IB)
+
+  # Stage 3 -> P4/16 (stride 16) — standard IB
+  - [-1, 1, UIB, [128, 4, 0, 3, 2]]                                          # 4-P4/16 (downsample)
+  - [-1, 1, UIB, [128, 4, 0, 3, 1]]                                          # 5 (IB)
+
+  # Stage 4 -> P5/32 (stride 32) — kept for receptive field, dropped in head.
+  # 512 channels (128 after width_multiple=0.25) ensures C2PSA hidden state has >= 64
+  # channels (num_heads >= 1).
+  - [-1, 1, UIB, [512, 4, 0, 3, 2]]                                          # 6-P5/32 (downsample)
+  - [-1, 1, UIB, [512, 4, 0, 3, 1]]                                          # 7 (IB)
+
+  - [-1, 1, SPPF, [512, 5]]                                                  # 8
+  - [-1, 1, C2PSA, [512]]                                                    # 9 (lightweight attention)
+
+# Head — same as configs/yolo11n_pcghost_head.yaml (P2/P3/P4 detection, GhostNet fusion)
+head:
+  # --- Top-Down Pathway (Upsampling) ---
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]
+  - [[-1, 5], 1, Concat, [1]]                  # 11: cat backbone P4 (after stage 3)
+  - [-1, 2, C3Ghost, [128, False]]             # 12: P4 intermediate
+
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]
+  - [[-1, 3], 1, Concat, [1]]                  # 14: cat backbone P3 (after stage 2)
+  - [-1, 2, C3Ghost, [64, False]]              # 15: P3 intermediate
+
+  # Continue upsampling down to P2 level for tiny drones
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]
+  - [[-1, 1], 1, Concat, [1]]                  # 17: cat backbone P2 (after stage 1)
+  - [-1, 2, C3Ghost, [32, False]]              # 18: P2 output (High-Res, Stride 4) -> Detection Head 1
+
+  # --- Bottom-Up Pathway (Downsampling) ---
+  - [-1, 1, Conv, [32, 3, 2]]                  # 19: Downsample P2 (use Conv not UIB here — UIB stride already used)
+  - [[-1, 15], 1, Concat, [1]]                 # 20: cat head P3
+  - [-1, 2, C3Ghost, [64, False]]              # 21: P3 output (Stride 8) -> Detection Head 2
+
+  - [-1, 1, Conv, [64, 3, 2]]                  # 22: Downsample P3
+  - [[-1, 12], 1, Concat, [1]]                 # 23: cat head P4
+  - [-1, 2, C3Ghost, [128, False]]             # 24: P4 output (Stride 16) -> Detection Head 3
+
+  # --- Detection ---
+  - [[18, 21, 24], 1, SlimDetect, [nc]]         # 25: SlimDetect(P2, P3, P4) — head scales with backbone width
