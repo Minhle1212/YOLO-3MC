@@ -35,7 +35,10 @@ backbone:
   - [-1, 1, Conv, [32, 3, 2]]                                                # 0-P1/2 (stem)
 
   # Stage 1 -> P2/4 (stride 4) — ExtraDW variant preserves edges for tiny UAVs
-  - [-1, 1, UIB, [32, 4, 3, 3, 1]]                                           # 1-P2/4 (ExtraDW)
+  # NOTE: stride MUST be 2 here. With stride 1 the whole pyramid shifts one octave
+  # down (heads land on strides 2/4/8 instead of 4/8/16), which multiplies the
+  # anchor count ~16x and dominates assignment/decode/NMS cost.
+  - [-1, 1, UIB, [32, 4, 3, 3, 2]]                                           # 1-P2/4 (ExtraDW, stride 2)
 
   # Stage 2 -> P3/8 (stride 8) — standard IB
   - [-1, 1, UIB, [64, 4, 0, 3, 2]]                                           # 2-P3/8 (downsample)
